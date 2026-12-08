@@ -1,0 +1,115 @@
+财务 Prompt 治理中间件：定位与上下游契约
+
+一、定位
+
+本中间件（finance-prompt-governance）位于「调用方」与「业务执行方」之间，是财务 AI 的唯一受控通道。
+它不是知识库、不是业务系统、不是模型供应商，而是把「问题」变成「可审计结论」的治理层。
+
+内部流水线（固定顺序，不可跳过）：
+  请求信封 → 身份与权限校验 → 模板解析 → 知识检索 → 规则计算 → 模型生成
+  → 输出校验 → 审计落盘 → 响应信封
+
+二、上游：中间件对上游的要求
+
+U1 调用方（Agent / 工作台 / 业务系统插件）
+必须提供：
+  - contract_version、request_id、idempotency_key
+  - user_context：user_id / finance_role / org_scope / sensitivity_ceiling / effective_date
+  - task：task_type、prompt_id、variables（受控枚举或结构化字段）
+  - data_facts：结构化事实，每条带 source_system / source_record_id / as_of_time / data_version / reconciliation_status
+  - data_classification
+禁止：
+  - 传自由 prompt 文本覆盖模板
+  - 指定 chunk、指定模型、指定采样参数
+  - 绕过中间件直接调用模型
+不满足 → 直接拒绝，返回 SCHEMA_VALIDATION_FAILED，不进入流水线。
+
+U2 身份与权限（IdP / IAM）
+必须提供：
+  - 可验证的 SSO 凭证与会话有效期
+  - finance_role、org_scope 的权威映射（中间件不自行推断）
+  - 用户可访问的最高密级 sensitivity_ceiling
+  - 支持 RBAC + ABAC（组织、岗位、密级三维）
+要求：权限判定由 IAM 给出结论，中间件只做校验与落地，不做策略推理。
+
+U3 知识库（文档侧）
+必须满足 08/09 标准：
+  - 文档准入、元数据完整、切片稳定、chunk hash 可校验
+  - snapshot_id 冻结，发布后不可修改
+  - 生效日/废止日、org_scope、role_scope、sensitivity 齐全
+必须提供：
+  - 检索服务可用性 SLA 与索引版本可报告
+  - chunk 可回溯到原文位置
+不满足 → 文档不进入快照，检索不到即返回 SNAPSHOT_NOT_FOUND 或 NO_ACCESS。
+
+U4 业务数据源（ERP / SRM / CRM / 发票 / 税务 / 资金等）
+必须提供：
+  - 结构化事实，不接受中间件自行拼装口径
+  - 每条事实带来源单号、抽取时间、数据版本、对账状态
+  - 明确 as_of_time，用于数据新鲜度判断
+  - 明确该数据是否为该场景的权威源（source_of_truth 标记）
+要求：口径由上游业务系统定义，中间件不重新定义业务口径。
+数据过期 → 返回 DATA_STALE，并说明 as_of_time 与要求阈值。
+
+U5 模型供应方
+必须提供：
+  - 模型版本可 pin，且版本变更可被感知
+  - 采样参数可锁（temperature=0、top_p=1、seed）
+  - 结构化输出能力（JSON mode / constrained decoding）
+  - 不留存输入输出数据
+  - 可用性 SLA、失败可降级
+公模额外要求：企业版 API + 版本锁 + 敏感字段脱敏 + 调用留痕。
+版本不可锁 → 只能承诺「高一致」，必须开启漂移检测与回归测试。
+
+三、下游：中间件对下游的要求
+
+D1 人工复核工作台
+必须回传：
+  - human_decision：CONFIRMED / REJECTED / MODIFIED / PENDING
+  - reviewer、review_time、comment
+强制规则：
+  - 风险等级为高、或结论为 NEED_HUMAN 时，review_required=true，未复核不得写回业务系统
+  - 复核清单统一，不得各岗位自定口径
+
+D2 业务系统（写回方）
+必须满足：
+  - 只接受 writeback_allowed=true 的响应
+  - 写回必须幂等（以 idempotency_key 去重）
+  - 必须有事务边界与回滚能力
+  - 必须回传业务单号与写回状态
+边界：中间件不执行付款、过账、对外发送；只输出建议与证据，写回由业务系统执行。
+
+D3 审计存储
+必须满足：
+  - 只追加，不可更新、不可删除
+  - 哈希链（previous_hash + record_hash）
+  - 按组织档案规定留存，支持按 request_id 导出证据包
+强制规则：审计写入失败 → 整次调用失败（fail-closed），不返回业务结论。
+
+D4 监控与告警
+必须采集：
+  - 跨用户一致率、引用命中率、幻觉率、规则遵循率、人工推翻率
+  - 延迟、失败率、成本、审计完整率
+必须告警：
+  - 模型版本变化、知识快照变化、规则集变化导致的输出漂移
+  - 审计完整率低于 100%
+
+D5 任务流与通知
+必须满足：
+  - 异常项派单、去重、重试、超时升级
+  - 派单内容携带 request_id，便于回溯
+
+四、横切要求
+
+1. 契约版本：contract_version 采用语义化版本，破坏性变更升 major；中间件拒绝不兼容版本。
+2. 幂等：同一 idempotency_key 重复调用，返回首次结果，不重复调用模型、不重复计费。
+3. 超时与重试：中间件不对模型调用做无限重试；重试次数与退避策略由配置固定，且每次重试均留痕。
+4. 安全：输入做提示词注入检测；敏感字段脱敏后再入模；密钥、令牌不落日志。
+5. 多租户隔离：org_scope 与 sensitivity 必须参与检索过滤与日志分区。
+6. 错误处理：错误码统一见 12_Error_Code_Registry.csv，不得自定义未注册错误码。
+7. 可观测：每次响应必须带 audit.record_hash，调用方据此可反查证据包。
+
+五、边界声明
+
+中间件负责：确定性、合规性、可审计性。
+中间件不负责：业务口径定义、最终会计判断、付款过账执行、对外披露。
