@@ -1,0 +1,79 @@
+被检索文档的标准要求
+
+一、定位
+提示词标准化只解决了“怎么问”，被检索文档标准化解决“拿什么回答”。
+两者共同构成确定性闭环：标准 prompt + 标准文档 = 可引用、可复核、可审计的输出。
+不满足本标准的文档不得进入知识快照，不参与检索。
+
+二、文档准入标准
+
+允许进入：
+- 正式发布的制度、办法、细则、操作 SOP
+- 法规、监管规则、审计规范原文
+- 经批准的操作手册、岗位说明书、FAQ
+- 带版本与生效日期的合同模板、表单模板
+- 经批准的历史案例与复核说明
+
+禁止进入：
+- 草稿、个人笔记、聊天记录、无来源截图
+- 无发布主体、无生效日期、无版本号的文档
+- 来源不明或未经内控/文档 Owner 审核的材料
+- 已废止但未标记废止日期的文档
+
+三、必备元数据
+
+每份文档必须带以下字段（详见 09_Knowledge_Metadata_Schema.json）：
+  doc_id / title / doc_type / version
+  effective_date / expiry_date
+  org_scope / role_scope
+  source_system / owner / approval_status
+  sensitivity
+  clause_id（条款级标识）
+  doc_hash
+  snapshot_id
+
+任何一项缺失，文档不得发布。
+
+四、切片规则
+
+1. 按条款或章节切分，不按固定字数硬切。
+2. chunk_id 必须稳定：doc_id + clause_id + version。
+3. chunk 内容必须是连续原文，不得改写、摘要或拼接跨条款内容。
+4. 表格保留行列语义；图片类内容 OCR 后必须保留原文与出处说明。
+5. 每个 chunk 计算 hash，写入 chunk_hashes，与审计日志一一对应。
+6. 不允许把不同文档、不同版本、不同生效日期的内容拼进同一 chunk。
+
+五、版本与快照规则
+
+1. 文档变更必须产生新版本，禁止覆盖原版本。
+2. 快照 = 一组冻结的 doc_version + chunk_version 集合。
+3. 快照一旦发布，不可修改；新增内容只能发新快照。
+4. 旧快照按档案规定保留，用于历史审计回放。
+5. 检索调用必须传 snapshot_id，不接受 latest/default。
+
+六、质量校验
+
+- 生效日期校验：查询日期落在 effective_date 与 expiry_date 之间。
+- 权限校验：org_scope 与 role_scope 命中用户上下文。
+- 条款冲突标记：同一主题存在冲突时，按效力优先级标注，不自行消解。
+- 可回溯抽检：随机抽取 chunk，必须能定位到原文条款位置。
+- hash 一致性：chunk hash 与审计日志中的 chunk_hashes 必须一致。
+
+七、与 Prompt 的契约
+
+- prompt 中的 effective_date 变量用于文档过滤。
+- prompt 中的 clause_id 必须存在于文档元数据。
+- 输出中的 quote 必须逐字来自 chunk 原文。
+- 检索返回的 chunk_ids 必须带 hash；无 hash 的 chunk 不得注入。
+- 文档密级高于用户权限时，返回 NO_ACCESS，不返回内容。
+
+八、治理流程
+
+文档 Owner 提交 → 内控/合规审核 → 元数据校验 → 切片与 hash → 发布快照 → 定期复核 → 废止归档。
+
+九、责任边界
+
+- 文档 Owner 对内容真实性与时效性负责。
+- 内控/合规对准入与效力优先级负责。
+- 系统对切片、hash、快照冻结与检索一致性负责。
+- 模型不参与文档改写，只基于原文生成解释与引用。
