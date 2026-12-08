@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FinancePromptAuditLog",
+  "type": "object",
+  "properties": {
+    "request_id": { "type": "string" },
+    "user_id": { "type": "string" },
+    "finance_role": { "type": "string" },
+    "timestamp": { "type": "string", "format": "date-time" },
+    "prompt_id": { "type": "string" },
+    "prompt_version": { "type": "string" },
+    "input_hash": { "type": "string" },
+    "snapshot_id": { "type": "string" },
+    "chunk_ids": { "type": "array", "items": { "type": "string" } },
+    "chunk_hashes": { "type": "array", "items": { "type": "string" } },
+    "rule_engine_version": { "type": "string" },
+    "model_id": { "type": "string" },
+    "model_version": { "type": "string" },
+    "model_params": { "type": "object" },
+    "output_hash": { "type": "string" },
+    "human_decision": { "type": "string", "enum": ["CONFIRMED", "REJECTED", "MODIFIED", "PENDING"] },
+    "approver": { "type": "string" },
+    "previous_hash": { "type": "string" },
+    "record_hash": { "type": "string" }
+  },
+  "required": [
+    "request_id", "user_id", "finance_role", "timestamp",
+    "prompt_id", "prompt_version", "input_hash", "snapshot_id",
+    "chunk_ids", "chunk_hashes", "rule_engine_version",
+    "model_id", "model_version", "model_params", "output_hash",
+    "human_decision", "approver", "previous_hash", "record_hash"
+  ],
+  "additionalProperties": false,
+  "description": "每次调用的审计日志。record_hash 由本条记录核心字段与 previous_hash 共同计算，形成哈希链。导出证据包时包含：原始问题、检索证据、提示词版本、模型输出、人工确认、时间线。"
+}
