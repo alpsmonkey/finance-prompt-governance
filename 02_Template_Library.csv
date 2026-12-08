@@ -1,0 +1,12 @@
+﻿id,scenario,finance_role,task_type,risk_level,key_constraints,conclusion_enum,version,owner,status
+P-SOP-01,制度与SOP问答,ALL,制度问答,中,"按岗位/组织过滤；必须带条款号与生效日期；库外内容拒答",PASS|FAIL|NEED_HUMAN|NO_ACCESS,v1.0,财务共享/内控,草稿
+P-DOC-01,单据合规初审,应付会计/报销审核/共享运营,单据合规初审,高,"规则命中由引擎给出；模型仅解释；引用连续原文",PASS|FAIL|NEED_HUMAN|NO_ACCESS,v1.0,财务内控,草稿
+P-REC-01,数据核对与差异解释,ALL,数据核对与差异解释,中,"仅引用系统给定差异；不推断缺失数据",PASS|FAIL|NEED_HUMAN|NO_ACCESS,v1.0,财务共享,草稿
+P-CALC-01,到期/账龄/执行率计算说明,应收会计/应付会计/预算管理/成本核算,计算说明,中,"数值由系统算；模型只做口径解释",PASS|FAIL|NEED_HUMAN|NO_ACCESS,v1.0,财务信息化,草稿
+P-RISK-01,风险预警说明,资金管理/税务管理/内控合规/内部审计,风险预警,高,"输出风险等级与证据；不直接定性",PASS|FAIL|NEED_HUMAN|NO_ACCESS,v1.0,内控合规,草稿
+P-PLAN-01,计划与排程建议,资金管理/预算管理/共享运营,计划建议,高,"约束条件由系统注入；不自行假设",PASS|FAIL|NEED_HUMAN|NO_ACCESS,v1.0,资金管理,草稿
+P-GL-01,总账/凭证/科目检查,总账会计/共享运营,总账检查,高,"只引用科目规则与凭证原文",PASS|FAIL|NEED_HUMAN|NO_ACCESS,v1.0,总账核算,草稿
+P-TAX-01,税务合规问答,税务管理,税务问答,高,"必须带法规条款与生效日期",PASS|FAIL|NEED_HUMAN|NO_ACCESS,v1.0,税务管理,草稿
+P-COST-01,成本差异归因,成本核算,差异分析,中,"差异由系统计算；归因限于给定枚举",PASS|FAIL|NEED_HUMAN|NO_ACCESS,v1.0,成本核算,草稿
+P-BP-01,经营分析说明,财务BP/财务分析,经营分析,中,"指标口径由系统锁定；不自由定义",PASS|FAIL|NEED_HUMAN|NO_ACCESS,v1.0,财务分析,草稿
+P-AUD-01,审计底稿说明,内部审计/外审对接,审计底稿,高,"只引用证据ID；输出可复核工作底稿",PASS|FAIL|NEED_HUMAN|NO_ACCESS,v1.0,内部审计,草稿
