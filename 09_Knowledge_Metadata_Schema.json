@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FinanceKnowledgeDocumentMetadata",
+  "type": "object",
+  "properties": {
+    "doc_id": { "type": "string" },
+    "title": { "type": "string" },
+    "doc_type": {
+      "type": "string",
+      "enum": ["制度", "办法", "细则", "SOP", "操作手册", "法规", "监管规则", "审计规范", "FAQ", "模板", "案例"]
+    },
+    "version": { "type": "string" },
+    "effective_date": { "type": "string", "format": "date" },
+    "expiry_date": { "type": "string", "format": "date" },
+    "org_scope": { "type": "array", "items": { "type": "string" } },
+    "role_scope": { "type": "array", "items": { "type": "string" } },
+    "source_system": { "type": "string" },
+    "owner": { "type": "string" },
+    "approval_status": {
+      "type": "string",
+      "enum": ["DRAFT", "APPROVED", "PUBLISHED", "DEPRECATED"]
+    },
+    "sensitivity": {
+      "type": "string",
+      "enum": ["PUBLIC", "INTERNAL", "CONFIDENTIAL", "RESTRICTED"]
+    },
+    "clause_id": { "type": "string" },
+    "doc_hash": { "type": "string" },
+    "snapshot_id": { "type": "string" },
+    "chunks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "chunk_id": { "type": "string" },
+          "clause_id": { "type": "string" },
+          "quote": { "type": "string" },
+          "chunk_hash": { "type": "string" },
+          "page_or_location": { "type": "string" }
+        },
+        "required": ["chunk_id", "clause_id", "quote", "chunk_hash"]
+      }
+    }
+  },
+  "required": [
+    "doc_id", "title", "doc_type", "version",
+    "effective_date", "expiry_date", "org_scope", "role_scope",
+    "source_system", "owner", "approval_status", "sensitivity",
+    "clause_id", "doc_hash", "snapshot_id", "chunks"
+  ],
+  "additionalProperties": false,
+  "description": "被检索文档的元数据标准。chunk_id 由 doc_id + clause_id + version 稳定生成；quote 为连续原文；chunk_hash 与审计日志 chunk_hashes 对应。"
+}
