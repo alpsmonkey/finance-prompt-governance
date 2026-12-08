@@ -1,0 +1,139 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FinancePromptMiddlewareExchangeEnvelope",
+  "description": "调用方与财务 Prompt 治理中间件之间的标准请求/响应信封。请求与响应共用本 Schema，通过 direction 区分。",
+  "type": "object",
+  "properties": {
+    "direction": { "type": "string", "enum": ["REQUEST", "RESPONSE"] },
+    "contract_version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+$" },
+
+    "request_id": { "type": "string" },
+    "idempotency_key": { "type": "string" },
+    "trace": {
+      "type": "object",
+      "properties": {
+        "parent_request_id": { "type": "string" },
+        "caller_system": { "type": "string" },
+        "caller_version": { "type": "string" }
+      },
+      "required": ["caller_system"]
+    },
+
+    "user_context": {
+      "type": "object",
+      "properties": {
+        "user_id": { "type": "string" },
+        "finance_role": { "type": "string" },
+        "org_scope": { "type": "array", "items": { "type": "string" } },
+        "sensitivity_ceiling": {
+          "type": "string",
+          "enum": ["PUBLIC", "INTERNAL", "CONFIDENTIAL", "RESTRICTED"]
+        },
+        "effective_date": { "type": "string", "format": "date" }
+      },
+      "required": ["user_id", "finance_role", "org_scope", "sensitivity_ceiling", "effective_date"]
+    },
+
+    "task": {
+      "type": "object",
+      "properties": {
+        "task_type": { "type": "string" },
+        "prompt_id": { "type": "string" },
+        "prompt_version": { "type": "string" },
+        "variables": { "type": "object" }
+      },
+      "required": ["task_type", "prompt_id", "variables"]
+    },
+
+    "data_facts": {
+      "type": "array",
+      "description": "上游业务系统提供的结构化事实。中间件不自行拼装业务口径。",
+      "items": {
+        "type": "object",
+        "properties": {
+          "source_system": { "type": "string" },
+          "source_record_id": { "type": "string" },
+          "as_of_time": { "type": "string", "format": "date-time" },
+          "data_version": { "type": "string" },
+          "reconciliation_status": {
+            "type": "string",
+            "enum": ["RECONCILED", "UNRECONCILED", "UNKNOWN"]
+          },
+          "source_of_truth": { "type": "boolean" },
+          "payload": { "type": "object" }
+        },
+        "required": ["source_system", "source_record_id", "as_of_time", "reconciliation_status", "payload"]
+      }
+    },
+
+    "data_classification": {
+      "type": "string",
+      "enum": ["PUBLIC", "INTERNAL", "CONFIDENTIAL", "RESTRICTED"]
+    },
+
+    "status": {
+      "type": "string",
+      "enum": ["OK", "NEED_HUMAN", "NO_ACCESS", "ERROR"]
+    },
+    "conclusion": {
+      "type": "string",
+      "enum": ["PASS", "FAIL", "NEED_HUMAN", "NO_ACCESS", "NOT_APPLICABLE"]
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "chunk_id": { "type": "string" },
+          "clause_id": { "type": "string" },
+          "quote": { "type": "string" },
+          "chunk_hash": { "type": "string" }
+        },
+        "required": ["chunk_id", "quote", "chunk_hash"]
+      }
+    },
+    "missing_fields": { "type": "array", "items": { "type": "string" } },
+    "reason": { "type": "string" },
+    "suggested_action": { "type": "string" },
+
+    "review_required": { "type": "boolean" },
+    "writeback_allowed": { "type": "boolean" },
+
+    "audit": {
+      "type": "object",
+      "properties": {
+        "record_hash": { "type": "string" },
+        "previous_hash": { "type": "string" },
+        "snapshot_id": { "type": "string" },
+        "prompt_id": { "type": "string" },
+        "prompt_version": { "type": "string" },
+        "rule_engine_version": { "type": "string" },
+        "model_id": { "type": "string" },
+        "model_version": { "type": "string" }
+      },
+      "required": ["record_hash", "snapshot_id", "prompt_id", "prompt_version"]
+    },
+
+    "error": {
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "message": { "type": "string" },
+        "retryable": { "type": "boolean" }
+      },
+      "required": ["code", "message", "retryable"]
+    }
+  },
+  "required": ["direction", "contract_version", "request_id"],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": { "properties": { "direction": { "const": "REQUEST" } } },
+      "then": { "required": ["idempotency_key", "user_context", "task", "data_classification"] }
+    },
+    {
+      "if": { "properties": { "direction": { "const": "RESPONSE" } } },
+      "then": { "required": ["status", "audit", "review_required", "writeback_allowed"] }
+    }
+  ]
+}
