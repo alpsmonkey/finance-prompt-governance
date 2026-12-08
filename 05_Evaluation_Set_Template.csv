@@ -1,0 +1,4 @@
+﻿case_id,finance_role,task_type,input_query,snapshot_id,expected_conclusion,expected_evidence_chunk_ids,expected_missing_fields,risk_level,reviewer,pass_criteria
+CASE-001,财务共享运营,制度问答,差旅住宿标准是多少？,SNAP-2026-001,PASS,"CHK-EXP-012|CHK-EXP-013",,中,待填写,"答案含条款号；引用为连续原文；跨用户一致"
+CASE-002,应付会计,单据合规初审,这张发票能否报销？,SNAP-2026-001,NEED_HUMAN,"CHK-INV-004",invoice_date,高,待填写,"缺字段标MISSING；不自行推断；强制转人工"
+CASE-003,成本核算,差异分析,本月制造费用差异原因是什么？,SNAP-2026-001,PASS,"CHK-COST-021|CHK-COST-022",,中,待填写,"差异数值来自系统；归因限于枚举；引用可逐字核对"
