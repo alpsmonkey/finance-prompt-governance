@@ -1,0 +1,145 @@
+财务专用 Prompt 工程体系的 Agent/MCP 化映射
+
+一、定位
+本体系在 Agent 架构中不是“给 Agent 看的一段提示词”，而是一个受治理的 MCP Server。
+Agent（宿主）只负责编排和交互；提示词模板、知识快照、规则、模型参数、审计留痕全部由该 Server 强制实施。
+核心原则：Agent 不拥有提示词，只调用工具。
+
+二、MCP Server 名称
+finance-prompt-governance
+
+三、Tools（工具契约）
+
+1. finance_prompt.get_template
+用途：按模板 ID 和版本取回只读渲染后的提示词。
+输入：
+  prompt_id: string
+  version: string（可选，默认取已发布的锁定版本）
+  variables: object（finance_role / org_scope / effective_date / query 等）
+输出：
+  rendered_prompt: string
+  prompt_id / prompt_version / risk_level / conclusion_enum
+强制约束：
+  - 不接受自由文本 prompt 覆盖。
+  - 变量必须是枚举或受控格式。
+  - 未发布版本不可调用。
+
+2. finance_kb.retrieve
+用途：在固定知识快照内检索，返回可引用的证据片段。
+输入：
+  snapshot_id: string
+  query: string
+  topK: int（服务端固定，不允许调用方覆盖）
+  filters: {org_scope, effective_date, finance_role, clause_type}
+输出：
+  chunk_ids: array
+  quotes: array（连续原文）
+  clause_ids: array
+  chunk_hashes: array
+强制约束：
+  - 不接受 "latest" / "default" 等模糊快照。
+  - 检索结果由服务端决定，Agent 不能指定 chunk。
+  - embedding/reranker 版本由服务端锁定。
+  - 被检索文档必须满足 08/09 的准入与元数据标准，否则不进入快照。
+
+3. finance_rules.evaluate
+用途：执行硬规则计算，输出确定性结论。
+输入：
+  rule_set_version: string
+  structured_facts: object
+输出：
+  hard_conclusion: PASS|FAIL|NEED_HUMAN|NO_ACCESS
+  missing_fields: array
+  risk_level: string
+强制约束：
+  - 数值、权限、命中规则全部由代码计算。
+  - 模型不得覆盖 hard_conclusion。
+
+4. finance_model.invoke
+用途：用锁定的模型配置和渲染后提示词生成结构化输出。
+输入：
+  rendered_prompt: string
+  model_profile_id: string（对应已 pin 的模型版本与参数）
+  output_schema: object（服务端给定）
+输出：
+  structured_output: object
+  model_id / model_version / model_params
+强制约束：
+  - temperature=0、top_p=1、seed 固定、JSON mode。
+  - 公模 API 只能在企业版且版本可锁时使用。
+
+5. finance_audit.append
+用途：写入一条审计日志。
+输入：
+  与 04_Audit_Log_Schema.json 一致
+输出：
+  record_hash: string
+  previous_hash: string
+强制约束：
+  - 只追加，不可更新或删除。
+  - 哈希链由服务端计算。
+
+6. finance_audit.export_evidence
+用途：导出某次调用的完整证据包。
+输入：
+  request_id: string
+输出：
+  原始问题、检索证据、提示词版本、模型输出、人工确认、时间线。
+
+四、Resources（只读资源）
+
+- prompt://templates/{prompt_id}          标准提示词模板定义
+- prompt://templates/{prompt_id}/versions 版本历史
+- finance://roles                        财务岗位枚举
+- finance://tasks                        任务类型枚举
+- finance://snapshots/{snapshot_id}      知识快照元信息
+- finance://rules/{rule_set_version}     规则集定义
+- audit://schema                         审计日志结构
+
+五、Prompts（MCP 提示词原语）
+
+将标准模板以 MCP Prompt 形式暴露，供 Agent 发现并传参：
+  finance_sop_qa
+  finance_doc_review
+  finance_reconcile_explain
+  finance_calc_explain
+  finance_risk_explain
+  finance_plan_explain
+  finance_gl_check
+  finance_tax_qa
+  finance_cost_attribution
+  finance_bp_analysis
+  finance_audit_workpaper
+
+每个 Prompt 的 arguments 对应主模板中的受控变量，不允许传入自由 prompt 文本。
+
+六、Sampling
+
+Agent 通过 MCP sampling 调用模型时，由 Server 指定 model preferences 与参数锁定，不允许 Agent 自行选择温度、模型版本或输出格式。
+
+七、典型调用链
+
+Agent 接收用户问题
+  -> finance_prompt.get_template
+  -> finance_kb.retrieve
+  -> finance_rules.evaluate
+  -> finance_model.invoke
+  -> 人工复核（如风险等级为高）
+  -> finance_audit.append
+  -> 返回结果
+
+八、边界
+
+- Agent 负责对话、意图识别、任务编排和结果呈现。
+- MCP Server 负责确定性、合规性和审计留痕。
+- 付款、过账、对外发送不通过本 MCP 暴露，必须留在原业务系统并由人确认。
+
+九、与中间件契约的关系
+
+1. 本文件定义 MCP 的工具面（tools / resources / prompts）；10_Middleware_Contract.txt 定义中间件对上下游的要求。两者配套，缺一不可。
+2. 所有 tools 的入参与出参统一封装在 11_Exchange_Envelope_Schema.json 的信封中，不允许绕过信封直接传裸参数。
+3. 所有失败一律返回 12_Error_Code_Registry.csv 中已注册的错误码，不得自定义。
+4. finance_audit.append 写入失败时触发 fail-closed：整次调用失败，不返回业务结论。
+5. finance_kb.retrieve 的入参 snapshot_id 必须来自上游已冻结快照；被检索文档须满足 08/09 标准。
+6. 响应必须携带 audit.record_hash，调用方据此可反查证据包。
+7. writeback_allowed 仅在人工复核通过后由下游业务系统判定，中间件不自行放行。
