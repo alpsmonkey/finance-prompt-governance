@@ -1,0 +1,19 @@
+﻿error_code,http_status,retryable,meaning,handling,audit_required
+SCHEMA_VALIDATION_FAILED,400,false,请求信封不符合契约,直接拒绝，不进入流水线,true
+CONTRACT_VERSION_UNSUPPORTED,400,false,契约版本不兼容,要求调用方升级，中间件不做兼容猜测,true
+TEMPLATE_NOT_PUBLISHED,400,false,模板未发布或版本不存在,拒绝执行，提示可用版本,true
+FREE_PROMPT_REJECTED,400,false,调用方试图传自由 prompt,拒绝执行并告警,true
+IDENTITY_INVALID,401,false,凭证无效或会话过期,要求重新认证,true
+NO_ACCESS,403,false,超出组织/岗位/密级权限,返回 NO_ACCESS，不返回任何内容片段,true
+SNAPSHOT_NOT_FOUND,404,false,快照不存在或未发布,拒绝执行,true
+DOCUMENT_NOT_QUALIFIED,422,false,文档不满足准入或元数据标准,文档不得进入快照，检索不到,true
+DATA_STALE,422,false,业务数据超过新鲜度阈值,返回 as_of_time 与阈值，转人工或重新取数,true
+DATA_UNRECONCILED,422,false,关键事实对账状态为 UNRECONCILED,转人工复核，不出结论,true
+RULE_VERSION_MISMATCH,409,false,规则集版本与请求不匹配,拒绝执行，要求指定版本,true
+INJECTION_DETECTED,400,false,检测到提示词注入,拒绝执行并告警,true
+MODEL_UNAVAILABLE,503,true,模型服务不可用,按固定退避策略重试，超限后转人工,true
+MODEL_OUTPUT_INVALID,502,true,模型输出不符合 Schema,重试一次，仍失败则转人工,true
+AUDIT_WRITE_FAILED,500,false,审计落盘失败,fail-closed，整次调用失败，不返回业务结论,true
+REVIEW_REQUIRED,200,false,结论需人工复核,响应标记 review_required=true，阻断写回,true
+WRITEBACK_BLOCKED,409,false,未复核或不允许写回,业务系统拒绝写回,true
+IDEMPOTENT_REPLAY,200,false,幂等键重复调用,返回首次结果，不重复调模型、不重复计费,true
